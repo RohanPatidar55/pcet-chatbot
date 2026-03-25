@@ -135,19 +135,19 @@ The app will start at **http://127.0.0.1:5000/** — open it in your browser!
 
 ## 🔑 API Endpoints
 
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| `GET` | `/` | Login page | ❌ |
-| `GET` | `/register` | Registration page | ❌ |
-| `POST` | `/login_validation` | Validate login credentials | ❌ |
-| `POST` | `/add_user` | Register a new user | ❌ |
-| `GET` | `/forgot` | Password reset page | ❌ |
-| `POST` | `/forgot_password` | Process password reset | ❌ |
-| `GET` | `/index` | Main chat page | ✅ |
-| `GET` | `/get?msg=<text>` | Legacy chat endpoint (returns plain text) | ✅ |
-| `POST` | `/chat` | JSON chat API `{"message": "..."}` → `{"reply": "..."}` | ✅ |
-| `POST` | `/suggestion` | Submit a suggestion | ✅ |
-| `GET` | `/logout` | End user session | ✅ |
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `GET` | `/` | Login page | Public |
+| `GET` | `/register` | Registration page | Public |
+| `POST` | `/login_validation` | Validate login credentials | Public |
+| `POST` | `/add_user` | Register a new user | Public |
+| `GET` | `/forgot` | Password reset page | Public |
+| `POST` | `/forgot_password` | Process password reset | Public |
+| `GET` | `/index` | Main chat page | 🔒 Login |
+| `GET` | `/get?msg=<text>` | Legacy chat endpoint (returns plain text) | 🔒 Login |
+| `POST` | `/chat` | JSON chat API `{"message": "..."}` → `{"reply": "..."}` | 🔒 Login |
+| `POST` | `/suggestion` | Submit a suggestion | 🔒 Login |
+| `GET` | `/logout` | End user session | 🔒 Login |
 
 ---
 
