@@ -29,6 +29,7 @@
     <section class="login-dark">
 
     <form action='/add_user' method='POST'>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="form-signup">
             <centre>
@@ -48,8 +49,6 @@
             </div>
            
             <br>
-            {{recaptcha}}
-            </br>
             <div class="form-group">
                 <button class="btn btn-block" data-bss-hover-animate="pulse" type="submit" style="background-color: #2980ef; color: white">Register</button>
             </div>       

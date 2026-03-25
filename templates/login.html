@@ -31,6 +31,7 @@
 
     <section class="login-dark"> 
         <form action='/login_validation' method='POST'>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div>
                 {% with messages = get_flashed_messages() %}
                     {% if messages %}

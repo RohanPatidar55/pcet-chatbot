@@ -1,107 +1,258 @@
-from flask import Flask, render_template, request, session, redirect, flash
-from flask_recaptcha import ReCaptcha
+"""
+PCET Bot – Flask backend.
+Uses SQLite for user authentication (no MySQL dependency).
+Provides /chat JSON endpoint and /get legacy endpoint for the chatbot.
+"""
 
-import mysql.connector
+from dotenv import load_dotenv
+load_dotenv()  # Load .env file (must be before any os.environ calls)
+
+from flask import Flask, render_template, request, session, redirect, flash, jsonify
+from flask_wtf.csrf import CSRFProtect
+from markupsafe import Markup
+from werkzeug.security import generate_password_hash, check_password_hash
 import os
-from markupsafe import Markup  # Make sure this is imported
+import sqlite3
 
-from chatbot import chatbot  # Importing chatbot last
+from chatbot import get_response  # AI-powered chatbot
 
+# ---------------------------------------------------------------------------
+# App setup
+# ---------------------------------------------------------------------------
 app = Flask(__name__)
-recaptcha = ReCaptcha(app=app)
-app.secret_key = os.urandom(24)
-app.static_folder = 'static'
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "pcet-bot-dev-key-CHANGE-IN-PRODUCTION")
+app.static_folder = "static"
 
-app.config.update(dict(
-    RECAPTCHA_ENABLED=True,
-    RECAPTCHA_SITE_KEY="6LdbAx0aAAAAAANl04WHtDbraFMufACHccHbn09L",
-    RECAPTCHA_SECRET_KEY="6LdbAx0aAAAAAMmkgBKJ2Z9xsQjMD5YutoXC6Wee"
-))
+# CSRF protection for all POST forms
+csrf = CSRFProtect(app)
 
-recaptcha.init_app(app)
+# ---------------------------------------------------------------------------
+# SQLite database helpers (replaces MySQL)
+# ---------------------------------------------------------------------------
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "users.db")
 
-app.config['SECRET_KEY'] = 'cairocoders-ednalan'
 
-# Database connectivity
-conn = mysql.connector.connect(host='localhost', port='3306', user='root', password='roan55', database='register', auth_plugin='mysql_native_password')
-cur = conn.cursor()
+def get_db():
+    """Return a connection to the SQLite users database."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    """Create tables if they don't exist yet."""
+    conn = get_db()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password TEXT NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS suggestion (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            message TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+init_db()
+
+# ---------------------------------------------------------------------------
+# Routes – Pages
+# ---------------------------------------------------------------------------
+
+@app.route("/")
+def login():
+    """Show the login page."""
+    return render_template("login.html")
+
 
 @app.route("/index")
 def home():
-    if 'id' in session:
-        return render_template('index.html')
-    else:
-        return redirect('/')
+    """Show the chatbot page (requires login)."""
+    if "id" in session:
+        return render_template("index.html")
+    return redirect("/")
 
-@app.route('/')
-def login():
-    return render_template("login.html")
 
-@app.route('/register')
-def about():
-    return render_template('register.html')
+@app.route("/register")
+def register_page():
+    """Show the registration page."""
+    return render_template("register.html")
 
-@app.route('/forgot')
+
+@app.route("/forgot")
 def forgot():
-    return render_template('forgot.html')
+    """Show the forgot-password page."""
+    return render_template("forgot.html")
 
-@app.route('/login_validation', methods=['POST'])
+
+# ---------------------------------------------------------------------------
+# Routes – Auth
+# ---------------------------------------------------------------------------
+
+@app.route("/login_validation", methods=["POST"])
 def login_validation():
-    email = request.form.get('email')
-    password = request.form.get('password')
+    """Authenticate user credentials with hashed password verification."""
+    email = request.form.get("email", "").strip()
+    password = request.form.get("password", "").strip()
 
-    cur.execute("""SELECT * FROM `users` WHERE `email` LIKE '{}' AND `password` LIKE '{}'""".format(email, password))
-    users = cur.fetchall()
-    if len(users) > 0:
-        session['id'] = users[0][0]
-        flash('You were successfully logged in')
-        return redirect('/index')
-    else:
-        flash('Invalid credentials !!!')
-        return redirect('/')
+    conn = get_db()
+    user = conn.execute(
+        "SELECT * FROM users WHERE email = ?",
+        (email,),
+    ).fetchone()
 
-@app.route('/add_user', methods=['POST'])
+    if user:
+        stored_password = user["password"]
+        # Check hashed password
+        if check_password_hash(stored_password, password):
+            conn.close()
+            session["id"] = user["id"]
+            flash("You were successfully logged in")
+            return redirect("/index")
+        # Auto-migrate legacy plaintext passwords to hashed
+        elif stored_password == password:
+            hashed = generate_password_hash(password)
+            conn.execute(
+                "UPDATE users SET password = ? WHERE email = ?",
+                (hashed, email),
+            )
+            conn.commit()
+            conn.close()
+            session["id"] = user["id"]
+            flash("You were successfully logged in")
+            return redirect("/index")
+
+    conn.close()
+    flash("Invalid credentials !!!")
+    return redirect("/")
+
+
+@app.route("/add_user", methods=["POST"])
 def add_user():
-    name = request.form.get('name') 
-    email = request.form.get('uemail')
-    password = request.form.get('upassword')
+    """Register a new user account."""
+    name = request.form.get("name", "").strip()
+    email = request.form.get("uemail", "").strip()
+    password = request.form.get("upassword", "").strip()
 
-    cur.execute("""INSERT INTO users(name, email, password) VALUES('{}', '{}', '{}')""".format(name, email, password))
-    conn.commit()
-    cur.execute("""SELECT * FROM `users` WHERE `email` LIKE '{}'""".format(email))
-    myuser = cur.fetchall()
-    flash('You have successfully registered!')
-    session['id'] = myuser[0][0]
-    return redirect('/index')
+    conn = get_db()
+    try:
+        hashed_password = generate_password_hash(password)
+        conn.execute(
+            "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+            (name, email, hashed_password),
+        )
+        conn.commit()
+        user = conn.execute(
+            "SELECT * FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        conn.close()
 
-@app.route('/suggestion', methods=['POST'])
-def suggestion():
-    email = request.form.get('uemail')
-    suggesMess = request.form.get('message')
+        flash("You have successfully registered!")
+        session["id"] = user["id"]
+        return redirect("/index")
+    except sqlite3.IntegrityError:
+        conn.close()
+        flash("An account with this email already exists!")
+        return redirect("/register")
 
-    cur.execute("""INSERT INTO suggestion(email, message) VALUES('{}', '{}')""".format(email, suggesMess))
-    conn.commit()
-    flash('Your suggestion is successfully sent!')
-    return redirect('/index')
 
-@app.route('/add_user', methods=['POST'])
-def register():
-    if recaptcha.verify():
-        flash('New User Added Successfully')
-        return redirect('/register')
+@app.route("/forgot_password", methods=["POST"])
+def forgot_password():
+    """Reset user password (hashed)."""
+    email = request.form.get("email", "").strip()
+    new_password = request.form.get("new_password", "").strip()
+
+    if not new_password or len(new_password) < 6:
+        flash("Password must be at least 6 characters long.")
+        return redirect("/forgot")
+
+    conn = get_db()
+    user = conn.execute(
+        "SELECT * FROM users WHERE email = ?", (email,)
+    ).fetchone()
+
+    if user:
+        conn.execute(
+            "UPDATE users SET password = ? WHERE email = ?",
+            (generate_password_hash(new_password), email),
+        )
+        conn.commit()
+        conn.close()
+        flash("Password updated successfully! Please log in.")
+        return redirect("/")
     else:
-        flash('Error Recaptcha') 
-        return redirect('/register')
+        conn.close()
+        flash("No account found with this email address.")
+        return redirect("/forgot")
 
-@app.route('/logout')
+
+@app.route("/suggestion", methods=["POST"])
+def suggestion():
+    """Submit a suggestion."""
+    email = request.form.get("uemail", "").strip()
+    message = request.form.get("message", "").strip()
+
+    conn = get_db()
+    conn.execute(
+        "INSERT INTO suggestion (email, message) VALUES (?, ?)",
+        (email, message),
+    )
+    conn.commit()
+    conn.close()
+
+    flash("Your suggestion has been sent successfully!")
+    return redirect("/index")
+
+
+@app.route("/logout")
 def logout():
-    session.pop('id')
-    return redirect('/')
+    """Log the user out."""
+    session.pop("id", None)
+    return redirect("/")
+
+
+# ---------------------------------------------------------------------------
+# Routes – Chatbot API
+# ---------------------------------------------------------------------------
 
 @app.route("/get")
 def get_bot_response():
-    userText = request.args.get('msg')  
-    return str(chatbot.get_response(userText))
+    """Legacy GET endpoint (used by the existing frontend JS)."""
+    user_text = request.args.get("msg", "")
+    sid = str(session.get("id", "anon"))
+    return get_response(user_text, session_id=sid)
 
+
+@app.route("/chat", methods=["POST"])
+@csrf.exempt
+def chat_api():
+    """
+    New JSON chat endpoint.
+    Request:  { "message": "Hello" }
+    Response: { "reply": "Hi there! ..." }
+    """
+    data = request.get_json(silent=True) or {}
+    user_message = data.get("message", "").strip()
+    if not user_message:
+        return jsonify({"error": "Empty message"}), 400
+
+    sid = str(session.get("id", "anon"))
+    reply = get_response(user_message, session_id=sid)
+    return jsonify({"reply": reply})
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
 if __name__ == "__main__":
-    app.run()
+    print("\n🤖 PCET Bot is starting...")
+    print("   Open http://127.0.0.1:5000 in your browser\n")
+    app.run(debug=True, host="0.0.0.0", port=5000)
