@@ -226,9 +226,12 @@ def logout():
 @app.route("/get")
 def get_bot_response():
     """Legacy GET endpoint (used by the existing frontend JS)."""
+    if "id" not in session:
+        return "Unauthorized", 401
     user_text = request.args.get("msg", "")
     sid = str(session.get("id", "anon"))
-    return get_response(user_text, session_id=sid)
+    reply, _sources = get_response(user_text, session_id=sid)
+    return reply
 
 
 @app.route("/chat", methods=["POST"])
@@ -239,14 +242,28 @@ def chat_api():
     Request:  { "message": "Hello" }
     Response: { "reply": "Hi there! ..." }
     """
+    if "id" not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+
     data = request.get_json(silent=True) or {}
     user_message = data.get("message", "").strip()
     if not user_message:
         return jsonify({"error": "Empty message"}), 400
 
     sid = str(session.get("id", "anon"))
-    reply = get_response(user_message, session_id=sid)
-    return jsonify({"reply": reply})
+    reply, sources = get_response(user_message, session_id=sid)
+    return jsonify({
+        "reply": reply,
+        "sources": [
+            {
+                "title": item["title"],
+                "url": item["source"],
+                "source_type": item["source_type"],
+                "relevance": item["relevance"],
+            }
+            for item in sources
+        ],
+    })
 
 
 # ---------------------------------------------------------------------------
