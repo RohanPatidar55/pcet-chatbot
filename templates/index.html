@@ -226,9 +226,23 @@
     }
 
     function botResponse(rawText, typingId) {
-      $.get("/get", { msg: rawText }).done(function (data) {
+      $.ajax({
+        url: "/chat",
+        method: "POST",
+        contentType: "application/json",
+        data: JSON.stringify({ message: rawText })
+      }).done(function (data) {
         removeTyping(typingId);
-        appendMessage(BOT_NAME, BOT_IMG, "left", data);
+        let reply = data.reply;
+        if (data.sources && data.sources.length) {
+          reply += '<div class="rag-sources"><strong>Sources:</strong><ul>';
+          data.sources.forEach(function (source) {
+            reply += '<li><a href="' + source.url + '" target="_blank" rel="noopener">' +
+              $('<div>').text(source.title).html() + '</a></li>';
+          });
+          reply += '</ul></div>';
+        }
+        appendMessage(BOT_NAME, BOT_IMG, "left", reply);
       }).fail(function () {
         removeTyping(typingId);
         appendMessage(BOT_NAME, BOT_IMG, "left", "Sorry, something went wrong. Please try again. 😔");
