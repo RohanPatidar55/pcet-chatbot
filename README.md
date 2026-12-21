@@ -1,221 +1,120 @@
-<p align="center">
-  <img src="static/images/icon.png" alt="PCET Bot Logo" width="120">
-</p>
+# PCET Bot — PCCoE RAG Assistant
 
-<h1 align="center">🎓 PCET Bot — AI College Assistant</h1>
+PCET Bot is a Flask chatbot project for questions about Pimpri Chinchwad College of Engineering (PCCoE). It combines the existing chat UI with local retrieval over crawled pages, PDF text, and manually verified records. The project is unofficial and is not affiliated with or endorsed by PCCoE or PCET.
 
-<p align="center">
-  <strong>An AI-powered chatbot for Pimpri Chinchwad College of Engineering (PCCoE)</strong><br>
-  Built with Flask, Google Gemini AI, and a rich knowledge base
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/Flask-3.x-000000?logo=flask&logoColor=white" alt="Flask">
-  <img src="https://img.shields.io/badge/Gemini-AI_Powered-4285F4?logo=google&logoColor=white" alt="Gemini">
-  <img src="https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite&logoColor=white" alt="SQLite">
-  <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
-</p>
-
----
-
-## ✨ Overview
-
-**PCET Bot** is an intelligent college assistant chatbot designed for students, faculty, parents, and visitors of **PCCoE (Pimpri Chinchwad College of Engineering)**, managed by the **Pimpri Chinchwad Education Trust (PCET)**, Pune, India.
-
-It combines a **structured knowledge base** (menu-driven navigation) with the power of **Google Gemini AI** to answer free-form questions about admissions, placements, events, syllabus, and more — delivering instant, accurate responses around the clock.
-
----
-
-## 🚀 Features
+## Features
 
 | Feature | Description |
 |---|---|
-| 🤖 **AI-Powered Responses** | Uses Google Gemini 2.0 Flash Lite for intelligent, context-aware answers |
-| 📚 **Knowledge Base** | 60+ pre-built responses covering student, faculty, parent & visitor queries |
-| 💬 **Real-Time Chat UI** | Modern chat interface with typing indicators and smooth animations |
-| 🔐 **User Authentication** | Secure login, registration & password reset with hashed passwords |
-| 🛡️ **CSRF Protection** | All forms protected against Cross-Site Request Forgery attacks |
-| 📝 **Suggestion Box** | Built-in feedback system for users to submit suggestions |
-| 🔄 **Session Management** | Per-user AI chat sessions with automatic 30-min TTL cleanup |
-| 📱 **Responsive Design** | Works seamlessly on desktop, tablet, and mobile devices |
+| Gemini answers | Uses the Google Gemini API through `google-genai`; the model is configurable with `GEMINI_MODEL` (default: `gemini-3.5-flash-lite`). |
+| Knowledge base | Includes 68 top-level keys in `knowledge_base.json` for predefined responses. |
+| Chat interface | Flask-backed chat UI with a typing indicator and source links. |
+| Accounts | Registration, login, and password reset use Werkzeug password hashing. |
+| CSRF protection | Flask-WTF protects the app's HTML forms. |
+| Suggestion box | Signed-in users can submit suggestions through the app. |
 
----
-
-## 🏗️ Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| **Backend** | Python 3.10+, Flask 3.x |
-| **AI Engine** | Google Gemini API (`google-genai` SDK) |
-| **Database** | SQLite (zero-config, serverless) |
-| **Frontend** | HTML5, CSS3, Bootstrap 4, jQuery |
-| **Security** | Werkzeug password hashing, Flask-WTF CSRF, `MarkupSafe` |
-| **Knowledge Base** | JSON-based (`knowledge_base.json`) |
+| Backend | Python, Flask |
+| Generative AI | Google Gemini API (`google-genai`); model selected with `GEMINI_MODEL` |
+| Retrieval | SQLite FTS5 with keyword matching and relevance scoring in `rag_search.py` |
+| Frontend | HTML, CSS, Bootstrap, jQuery |
+| Authentication and forms | SQLite, Werkzeug password hashing, Flask-WTF CSRF, MarkupSafe |
+| Knowledge sources | `knowledge_base.json`, crawled page JSON, PDF chunks, and verified JSONL records |
 
----
+## Project Structure
 
-## 📂 Project Structure
-
-```
+```text
 PCET Bot/
-├── app.py                  # Flask application — routes, auth, API endpoints
-├── chatbot.py              # AI chatbot module (Gemini + knowledge base)
-├── knowledge_base.json     # Structured Q&A data (menu-driven navigation)
-├── requirements.txt        # Python dependencies
-├── .env                    # Environment variables (not committed)
-├── .gitignore              # Git ignore rules
-│
+├── app.py
+├── chatbot.py
+├── rag_search.py
+├── eval_retrieval.py
+├── knowledge_base.json       # 68 top-level keys
+├── requirements.txt
+├── .env.example
+├── data/                     # local inputs/index; not tracked in the repository
+├── rag/
+│   ├── build_index.py
+│   ├── crawl_pccoe.py
+│   ├── ingest_pdfs.py
+│   └── verified-record and import scripts
 ├── static/
-│   ├── assets/             # Bootstrap CSS/JS, fonts, login form styles
-│   ├── images/             # Logo and favicon
-│   └── styles/
-│       └── style.css       # Custom chat UI styles
-│
 └── templates/
-    ├── index.html           # Main chat interface (post-login)
-    ├── login.html           # Login page
-    ├── register.html        # Registration page
-    └── forgot.html          # Password reset page
 ```
 
----
+## Architecture
 
-## ⚡ Quick Start
+1. `rag/crawl_pccoe.py` collects public PCCoE pages and linked PDFs into `RAG_DATA`.
+2. `rag/ingest_pdfs.py` extracts text from local PDFs into `pdf_chunks.jsonl`. The verified-record scripts create JSONL records for information that needs more precise wording or figures.
+3. `rag/build_index.py` rebuilds the SQLite `documents` table and FTS5 index from page JSON, PDF chunks, and verified JSONL files. It excludes pages whose title starts with `PCCOE Internal Complaint` and prefers verified records over PDF chunks with matching titles.
+4. `rag_search.py` searches the local index using keyword/FTS retrieval with relevance scoring. `chatbot.py` sends retrieved context to Gemini and the app returns the sources used.
 
-### Prerequisites
+The `data/` directory, source corpus, and SQLite index are not tracked in this repository. Prepare the input files and build the local SQLite index with `rag/build_index.py` before running the RAG chatbot.
 
-- **Python 3.10+** installed
-- A **Google Gemini API key** ([Get one free](https://aistudio.google.com/apikey))
+## Configuration
 
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/RohanPatidar55/pcet-chatbot.git
-cd pcet-chatbot
-```
-
-### 2. Create a Virtual Environment
+Install dependencies and create a local environment file:
 
 ```bash
-python -m venv venv
-source venv/bin/activate        # Linux/macOS
-# venv\Scripts\activate         # Windows
-```
-
-### 3. Install Dependencies
-
-```bash
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env
 ```
 
-### 4. Configure Environment Variables
+Set real values for `GEMINI_API_KEY`, `GEMINI_MODEL`, and `FLASK_SECRET_KEY` in your local `.env`. Do not commit that file. `RAG_DATA` and `RAG_DB` are optional path overrides; their defaults are `rag/data` and `data/rag.sqlite3`.
 
-Create a `.env` file in the project root:
+## Rebuilding the index
 
-```env
-GEMINI_API_KEY=your-google-gemini-api-key-here
-FLASK_SECRET_KEY=your-random-secret-key-here
+Put the following inputs under `RAG_DATA`:
+
+- `pages/*.json`
+- `pdf_chunks.jsonl`
+- `verified_fees.jsonl`
+- `verified_admissions.jsonl`
+- `verified_more.jsonl`
+
+Then rebuild the database:
+
+```bash
+RAG_DATA=rag/data RAG_DB=data/rag.sqlite3 python rag/build_index.py
 ```
 
-> 💡 **Tip:** Generate a strong secret key with:
-> ```bash
-> python -c "import secrets; print(secrets.token_hex(32))"
-> ```
+The command prints the number of indexed records for each `source_type`. Set `RAG_DB` to a different file to build or test an index without replacing the app's database.
 
-### 5. Run the Application
+To collect or prepare inputs, run `rag/crawl_pccoe.py`, `rag/ingest_pdfs.py`, and the verified-record scripts with `RAG_DATA` set to the data directory. Crawling and PDF extraction require their external Python packages and downloaded documents.
+
+## Running the app
+
+After installing dependencies, setting `FLASK_SECRET_KEY`, and building the RAG index, start Flask from the repository root:
 
 ```bash
 python app.py
 ```
 
-The app will start at **http://127.0.0.1:5000/** — open it in your browser!
+Open `http://127.0.0.1:5000/register` to create an account, then log in at `http://127.0.0.1:5000/`. The app raises an error and does not start if `FLASK_SECRET_KEY` is missing.
 
----
+## Retrieval evaluation
 
-## 🔑 API Endpoints
+Run the repository's retrieval evaluation against the selected database:
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| `GET` | `/` | Login page | Public |
-| `GET` | `/register` | Registration page | Public |
-| `POST` | `/login_validation` | Validate login credentials | Public |
-| `POST` | `/add_user` | Register a new user | Public |
-| `GET` | `/forgot` | Password reset page | Public |
-| `POST` | `/forgot_password` | Process password reset | Public |
-| `GET` | `/index` | Main chat page | 🔒 Login |
-| `GET` | `/get?msg=<text>` | Legacy chat endpoint (returns plain text) | 🔒 Login |
-| `POST` | `/chat` | JSON chat API `{"message": "..."}` → `{"reply": "..."}` | 🔒 Login |
-| `POST` | `/suggestion` | Submit a suggestion | 🔒 Login |
-| `GET` | `/logout` | End user session | 🔒 Login |
-
----
-
-## 🧠 How It Works
-
-```
-User Message
-     │
-     ▼
-┌─────────────────┐
-│  Knowledge Base  │──── Exact match? ──→ Return canned response
-│  (60+ entries)   │
-└─────────────────┘
-     │ No match
-     ▼
-┌─────────────────┐
-│  Google Gemini   │──── AI available? ──→ Generate smart response
-│  (2.0 Flash)     │
-└─────────────────┘
-     │ API unavailable
-     ▼
-┌─────────────────┐
-│   Fallback       │──── Return menu with college section options
-└─────────────────┘
+```bash
+RAG_DB=data/rag.sqlite3 python eval_retrieval.py
 ```
 
-1. **Knowledge Base Match** — The user's message is checked against `knowledge_base.json` for exact key matches (menu numbers like `1`, `1.1`, `1.1.1`, or greetings like `hi`, `hello`).
-2. **Gemini AI** — If no exact match, the message is sent to Google Gemini with full college context via a system prompt, maintaining per-session chat history.
-3. **Graceful Fallback** — If the API is unavailable or errors out, a helpful menu is shown directing users to explore college sections.
+The evaluation uses the repository's included query set. Results measure that set only; the queries have been tuned during development and are not an independent benchmark.
 
----
+## Data quality
 
-## 🛡️ Security Features
+Scanned PDF OCR text is indexed separately from verified records and is not treated as verified. The scripts `build_verified_fees.py` and `add_more_verified.py` assert fee arithmetic before writing their records; `add_admissions_facts.py` asserts its seat totals. Placement records distinguish PCCoE, PCET trust-wide, and PCU figures and include years; plan targets are identified separately from results.
 
-- ✅ **Password Hashing** — `werkzeug.security` (PBKDF2 + salt)
-- ✅ **CSRF Protection** — Flask-WTF `CSRFProtect` on all POST forms
-- ✅ **XSS Prevention** — `MarkupSafe` escapes user input in templates
-- ✅ **Session-Based Auth** — Server-side session with `app.secret_key`
-- ✅ **Environment Variables** — Secrets stored in `.env` (never committed)
-- ✅ **Input Validation** — Client-side + server-side validation on forms
+## Limits and data notes
 
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Here's how you can help:
-
-1. **Fork** this repository
-2. **Create** a feature branch: `git checkout -b feature/amazing-feature`
-3. **Commit** your changes: `git commit -m 'Add amazing feature'`
-4. **Push** to the branch: `git push origin feature/amazing-feature`
-5. **Open** a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
-
----
-
-## 👨‍💻 Author
-
-**Rohan Patidar**
-- GitHub: [@RohanPatidar55](https://github.com/RohanPatidar55)
-
----
-
-<p align="center">
-  Made with ❤️ for <strong>PCCoE — Pimpri Chinchwad College of Engineering</strong>
-</p>
+- Retrieval is keyword/FTS-based, not semantic/vector search. Relevant wording that does not overlap the query may be missed, and keyword overlap can return irrelevant material.
+- The evaluation set is small and tuned; its results do not establish general answer quality.
+- The intended corpus comes from public material on [pccoepune.com](https://www.pccoepune.com/), including college pages and documents. Website content can change, and an indexed copy may be stale.
+- Gemini answers depend on retrieved context and can still be incomplete or incorrect. Verify consequential admissions, fee, and date information on the official website.
+- This is an unofficial project, not an official PCCoE or PCET service.

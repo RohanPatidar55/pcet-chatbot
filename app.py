@@ -20,7 +20,10 @@ from chatbot import get_response  # AI-powered chatbot
 # App setup
 # ---------------------------------------------------------------------------
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "pcet-bot-dev-key-CHANGE-IN-PRODUCTION")
+_secret = os.environ.get("FLASK_SECRET_KEY")
+if not _secret:
+    raise RuntimeError("FLASK_SECRET_KEY is not set. Copy .env.example to .env and set a random value.")
+app.secret_key = _secret
 app.static_folder = "static"
 
 # CSRF protection for all POST forms
